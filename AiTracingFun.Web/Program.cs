@@ -19,9 +19,9 @@ var deployment = builder.Configuration["OPENAI_DEPLOYMENT"]
     ?? throw new InvalidOperationException("OPENAI_DEPLOYMENT is not set. Start the app through the AppHost.");
 var apiKey = builder.Configuration["OPENAI_KEY"];
 
-builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing.AddSource(AcrosticPoet.SourceName));
+builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing.AddSource(AcrosticPoet.SourceName, AcrosticPoet.PlainSourceName));
 
-// Keep the staircase clean: no child HTTP span under every letter span.
+// No child HTTP span under the letter spans: nothing but the characters belongs to the AI spans.
 builder.Services.Configure<HttpClientTraceInstrumentationOptions>(options =>
     options.FilterHttpRequestMessage = request => request.RequestUri?.Host != endpoint.Host);
 
