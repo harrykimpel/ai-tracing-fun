@@ -12,8 +12,8 @@ var openAiDeployment = Param("openai-deployment", "gpt-6.1-sol");
 // The OTLP endpoint and headers can be configured via the "external-otlp-endpoint" and
 // "external-otlp-headers" parameters, which are wired up to the environment variables
 // OTEL_EXPORTER_OTLP_ENDPOINT and OTEL_EXPORTER_OTLP_HEADERS respectively.
-var externalOtlpEndpoint = Param("external-otlp-endpoint", "https://otlp.nr-data.net");
-var externalOtlpHeaders = Param("external-otlp-headers", "api-key=<YOUR_API_KEY>");
+//var externalOtlpEndpoint = Param("external-otlp-endpoint", "https://otlp.nr-data.net");
+//var externalOtlpHeaders = Param("external-otlp-headers", "api-key=<YOUR_API_KEY>");
 
 // Span name used for a space character. A literal space by default; set to e.g. "␠" if
 // your backend renders blank span names badly.
@@ -25,15 +25,15 @@ var poet = builder.AddDotnetProject("poet", "../AiTracingFun.Web/AiTracingFun.We
     .WithEnvironment("OPENAI_ENDPOINT", openAiEndpoint)
     .WithEnvironment("OPENAI_DEPLOYMENT", openAiDeployment)
     .WithEnvironment("SPACE_SPAN_NAME", spaceSpanName)
-    .WithEnvironment("OTEL_EXPORTER_OTLP_ENDPOINT", externalOtlpEndpoint)
-    .WithEnvironment("OTEL_EXPORTER_OTLP_HEADERS", externalOtlpHeaders)
+    //.WithEnvironment("OTEL_EXPORTER_OTLP_ENDPOINT", externalOtlpEndpoint)
+    //.WithEnvironment("OTEL_EXPORTER_OTLP_HEADERS", externalOtlpHeaders)
     .WithEnvironment("DASHBOARD_URL", (builder.Configuration["ASPNETCORE_URLS"] ?? "").Split(';')[0]);
 
 // Optional settings: only wired up when a value is configured (user secrets, environment
 // variables or command line), so the dashboard never prompts for them.
 AddOptional("openai-key", "OPENAI_KEY", secret: true);                        // otherwise: Entra ID (az login)
-AddOptional("external-otlp-endpoint", "EXTERNAL_OTLP_ENDPOINT", secret: false); // e.g. https://<env>.live.dynatrace.com/api/v2/otlp
-AddOptional("external-otlp-headers", "EXTERNAL_OTLP_HEADERS", secret: true);    // e.g. Authorization=Api-Token dt0c01...
+AddOptional("external-otlp-endpoint", "OTEL_EXPORTER_OTLP_ENDPOINT", secret: false); // e.g. https://otlp.nr-data.net
+AddOptional("external-otlp-headers", "OTEL_EXPORTER_OTLP_HEADERS", secret: true);    // e.g. Authorization=Api-Token dt0c01...
 
 builder.Build().Run();
 
