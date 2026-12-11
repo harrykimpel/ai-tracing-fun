@@ -16,6 +16,10 @@ public sealed class AcrosticPoet(IChatClient chat, IConfiguration config)
     public const string CharProperty = "acrostic.char";
     public const int MaxPhraseLength = 60;
 
+    // How long a space/punctuation span lasts, and so how far the next letter starts after it.
+    // SPACE_GAP_MS overrides it.
+    public const int DefaultSpaceGapMs = 1200;
+
     // Stamped on every span that should count as an AI span. Backends key on one or the other:
     // gen_ai.provider.name is the current semantic convention, gen_ai.system its predecessor.
     internal const string Provider = "openai";
@@ -46,6 +50,7 @@ public sealed class AcrosticPoet(IChatClient chat, IConfiguration config)
     {
         var spaceName = config["SPACE_SPAN_NAME"] is { Length: > 0 } s ? s : " ";
         var model = config["OPENAI_DEPLOYMENT"];
+        var spaceGap = int.TryParse(config["SPACE_GAP_MS"], out var gap) && gap >= 0 ? gap : DefaultSpaceGapMs;
 
         // The agent span covers the whole poem but is deliberately nobody's parent: every span
         // below is a direct child of the incoming request, AI and plain ones side by side. A plain
@@ -106,6 +111,7 @@ public sealed class AcrosticPoet(IChatClient chat, IConfiguration config)
                 // Nothing to rhyme on: the agent runs its "stanza_break" tool. A GenAI span like the
                 // letters, so spaces and punctuation survive a view that only shows AI spans.
                 var name = string.IsNullOrWhiteSpace(ch) ? spaceName : ch;
+
                 using var pause = Source.StartActivity(name);
                 pause?.SetTag("gen_ai.operation.name", "execute_tool");
                 pause?.SetTag("gen_ai.tool.name", "stanza_break");
@@ -113,7 +119,9 @@ public sealed class AcrosticPoet(IChatClient chat, IConfiguration config)
                 pause?.SetTag("gen_ai.request.model", model);
                 MarkAsAi(pause);
                 Tag(pause, ch, index, "execute_tool stanza_break");
-                await Task.Delay(150, ct);
+                // Longer than a second: the next letter starts only after this span ends, and
+                // backends that show start times to the second would otherwise print the same time.
+                await Task.Delay(spaceGap, ct);
                 poem.AppendLine();
             }
 

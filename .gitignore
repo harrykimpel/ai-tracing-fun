@@ -6,6 +6,8 @@
 # dotenv files
 .env
 
+conf-devrev.sh
+
 # Claude script
 claude.sh
 

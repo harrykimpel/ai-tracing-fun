@@ -7,6 +7,7 @@ using Microsoft.Extensions.ServiceDiscovery;
 using System.Diagnostics;
 using OpenTelemetry;
 using OpenTelemetry.Exporter;
+using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 
@@ -82,11 +83,35 @@ public static class Extensions
 
     private static TBuilder AddOpenTelemetryExporters<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
-        var useOtlpExporter = !string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]);
+        // Standard OTLP exporter environment variables. Each signal goes to its own
+        // OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_ENDPOINT when set, and otherwise to
+        // OTEL_EXPORTER_OTLP_ENDPOINT. Every endpoint is a complete URL, used as is.
+        // Headers and protocol apply to all signals.
+        var configuration = builder.Configuration;
+        var baseEndpoint = configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
+        var headers = configuration["OTEL_EXPORTER_OTLP_HEADERS"];
+        var protocol = ParseOtlpProtocol(configuration["OTEL_EXPORTER_OTLP_PROTOCOL"]);
 
-        if (useOtlpExporter)
+        var tracesEndpoint = configuration["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"];
+        var metricsEndpoint = configuration["OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"];
+        var logsEndpoint = configuration["OTEL_EXPORTER_OTLP_LOGS_ENDPOINT"];
+
+        if (HasOtlpEndpoint(tracesEndpoint, baseEndpoint))
         {
-            builder.Services.AddOpenTelemetry().UseOtlpExporter();
+            builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing.AddOtlpExporter(options =>
+                ConfigureOtlpExporter(options, tracesEndpoint, baseEndpoint, headers, protocol)));
+        }
+
+        if (HasOtlpEndpoint(metricsEndpoint, baseEndpoint))
+        {
+            builder.Services.AddOpenTelemetry().WithMetrics(metrics => metrics.AddOtlpExporter(options =>
+                ConfigureOtlpExporter(options, metricsEndpoint, baseEndpoint, headers, protocol)));
+        }
+
+        if (HasOtlpEndpoint(logsEndpoint, baseEndpoint))
+        {
+            builder.Logging.AddOpenTelemetry(logging => logging.AddOtlpExporter(options =>
+                ConfigureOtlpExporter(options, logsEndpoint, baseEndpoint, headers, protocol)));
         }
 
         // Optional second trace destination (any OTLP/HTTP backend), in addition to the Aspire dashboard.
@@ -120,6 +145,42 @@ public static class Extensions
 
         return builder;
     }
+
+    private static bool HasOtlpEndpoint(string? signalEndpoint, string? baseEndpoint) =>
+        !string.IsNullOrWhiteSpace(signalEndpoint) || !string.IsNullOrWhiteSpace(baseEndpoint);
+
+    private static void ConfigureOtlpExporter(
+        OtlpExporterOptions options,
+        string? signalEndpoint,
+        string? baseEndpoint,
+        string? headers,
+        OtlpExportProtocol? protocol)
+    {
+        if (protocol is not null)
+        {
+            options.Protocol = protocol.Value;
+        }
+
+        // Endpoints are complete URLs and are used exactly as given: no signal path is appended.
+        options.Endpoint = new Uri(!string.IsNullOrWhiteSpace(signalEndpoint) ? signalEndpoint : baseEndpoint!);
+
+        if (!string.IsNullOrWhiteSpace(headers))
+        {
+            options.Headers = headers;
+        }
+    }
+
+    // Null when unset, so the exporter keeps its default protocol.
+    private static OtlpExportProtocol? ParseOtlpProtocol(string? value) =>
+        value?.Trim().ToLowerInvariant() switch
+        {
+            null or "" => null,
+            "grpc" => OtlpExportProtocol.Grpc,
+            // "http" is not a value from the specification, but it is commonly used for OTLP/HTTP.
+            "http/protobuf" or "http" => OtlpExportProtocol.HttpProtobuf,
+            _ => throw new InvalidOperationException(
+                $"Unsupported OTEL_EXPORTER_OTLP_PROTOCOL '{value}'. Use 'grpc' or 'http/protobuf'."),
+        };
 
     public static TBuilder AddDefaultHealthChecks<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {

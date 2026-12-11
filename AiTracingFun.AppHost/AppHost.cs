@@ -11,11 +11,19 @@ var openAiDeployment = Param("openai-deployment", "gpt-6.1-sol");
 // Optional external OTLP backend for the poet's telemetry, read from the environment variables
 // OTEL_EXPORTER_OTLP_ENDPOINT and OTEL_EXPORTER_OTLP_HEADERS of the shell that starts the AppHost.
 var externalOtlpEndpoint = Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_ENDPOINT");
+var externalOtlpTracesEndpoint = Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT");
+var externalOtlpMetricsEndpoint = Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT");
+var externalOtlpLogsEndpoint = Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT");
 var externalOtlpHeaders = Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_HEADERS");
+var externalOtlpProtocol = Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_PROTOCOL");
 
 // Span name used for a space character. A literal space by default; set to e.g. "␠" if
 // your backend renders blank span names badly.
 var spaceSpanName = Param("space-span-name", " ");
+
+// Milliseconds a space/punctuation span lasts. The next letter starts only after it ends, so
+// this is how far apart their start times are. Above 1000 so they differ even to the second.
+var spaceGapMs = Param("space-gap-ms", "1200");
 
 // Plain (non-GenAI) spans between the model calls, with details about the poem and the
 // process. Set to "false" for a pure staircase of letters.
@@ -27,6 +35,7 @@ var poet = builder.AddDotnetProject("poet", "../AiTracingFun.Web/AiTracingFun.We
     .WithEnvironment("OPENAI_ENDPOINT", openAiEndpoint)
     .WithEnvironment("OPENAI_DEPLOYMENT", openAiDeployment)
     .WithEnvironment("SPACE_SPAN_NAME", spaceSpanName)
+    .WithEnvironment("SPACE_GAP_MS", spaceGapMs)
     .WithEnvironment("INTERLUDE_SPANS", interludeSpans)
     .WithEnvironment("DASHBOARD_URL", (builder.Configuration["ASPNETCORE_URLS"] ?? "").Split(';')[0]);
 
@@ -34,8 +43,12 @@ var poet = builder.AddDotnetProject("poet", "../AiTracingFun.Web/AiTracingFun.We
 // dashboard, and the poet would export no telemetry at all.
 if (!string.IsNullOrWhiteSpace(externalOtlpEndpoint))
 {
-    poet.WithEnvironment("OTEL_EXPORTER_OTLP_ENDPOINT", externalOtlpEndpoint)
-        .WithEnvironment("OTEL_EXPORTER_OTLP_HEADERS", externalOtlpHeaders ?? "");
+    poet.WithEnvironment("OTEL_EXPORTER_OTLP_ENDPOINT", externalOtlpTracesEndpoint)
+        .WithEnvironment("OTEL_EXPORTER_OTLP_HEADERS", externalOtlpHeaders ?? "")
+        .WithEnvironment("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", externalOtlpTracesEndpoint ?? "")
+        .WithEnvironment("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", externalOtlpMetricsEndpoint ?? "")
+        .WithEnvironment("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", externalOtlpLogsEndpoint ?? "")
+        .WithEnvironment("OTEL_EXPORTER_OTLP_PROTOCOL", externalOtlpProtocol ?? "");
 }
 
 // Optional settings: only wired up when a value is configured (user secrets, environment
